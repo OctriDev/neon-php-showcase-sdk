@@ -1,0 +1,2805 @@
+<?php
+
+declare(strict_types=1);
+
+$autoload = __DIR__ . '/../vendor/autoload.php';
+if (is_file($autoload)) {
+    require_once $autoload;
+} else {
+    // A checkout without Composer: each class is in the file that declares it.
+    $files = [];
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . '/../src')) as $file) {
+        if ($file->getExtension() !== 'php') continue;
+        $declaration = '/^(?:(?:final|abstract|readonly) )*(?:class|interface|trait|enum) (\w+)/m';
+        preg_match_all($declaration, (string) file_get_contents($file->getPathname()), $names);
+        foreach ($names[1] as $name) $files["OctridevNeon\\{$name}"] = $file->getPathname();
+    }
+    spl_autoload_register(static function (string $class) use ($files): void {
+        if (isset($files[$class])) require_once $files[$class];
+    });
+}
+
+final class OctridevNeonCliError extends RuntimeException
+{
+    public function __construct(public readonly string $diagnosticCode, string $message)
+    {
+        parent::__construct($message);
+    }
+}
+
+/** @var array<string, array{class: string, method: string, dispatch: string, namespacePath: list<string>, summary: string, argumentStyle: string, args: list<array{name: string, flag: string, required: bool, type: string, list?: string, items?: string}>}> $commands */
+$commands = [
+    "get-project-advisor-security-issues" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getAdvisorSecurityIssues",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Analyzes the database for security and performance issues. Returns a list of issues categorized by severity (ERROR, WARN, INFO).",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => false, "type" => "string"],
+            ["name" => "databaseName", "flag" => "--database-name", "required" => false, "type" => "string"],
+            ["name" => "category", "flag" => "--category", "required" => false, "type" => "\\OctridevNeon\\AdvisorCategory|string"],
+            ["name" => "minSeverity", "flag" => "--min-severity", "required" => false, "type" => "\\OctridevNeon\\GetProjectAdvisorSecurityIssuesMinSeverity|string"],
+        ],
+    ],
+    "list-api-key" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "list",
+        "dispatch" => "instance",
+        "namespacePath" => ["apiKey"],
+        "summary" => "Retrieves the API keys for your Neon account.",
+        "argumentStyle" => "positional",
+        "args" => [
+
+        ],
+    ],
+    "create-api-key" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "create",
+        "dispatch" => "instance",
+        "namespacePath" => ["apiKey"],
+        "summary" => "Creates an API key. The `key_name` is a user-specified name for the key.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "keyName", "flag" => "--key-name", "required" => true, "type" => "string"],
+        ],
+    ],
+    "revoke-api-key" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "revoke",
+        "dispatch" => "instance",
+        "namespacePath" => ["apiKey"],
+        "summary" => "Revokes the specified API key.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "keyId", "flag" => "--key-id", "required" => true, "type" => "int"],
+        ],
+    ],
+    "get-operation" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "get",
+        "dispatch" => "instance",
+        "namespacePath" => ["operation"],
+        "summary" => "Retrieves details for the specified operation. An operation is an action performed on a Neon project resource.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "operationId", "flag" => "--operation-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "list-projects" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "list",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Retrieves a list of projects for the specified organization.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "cursor", "flag" => "--cursor", "required" => false, "type" => "string"],
+            ["name" => "limit", "flag" => "--limit", "required" => false, "type" => "int"],
+            ["name" => "search", "flag" => "--search", "required" => false, "type" => "string"],
+            ["name" => "orgId", "flag" => "--org-id", "required" => false, "type" => "string"],
+            ["name" => "timeout", "flag" => "--timeout", "required" => false, "type" => "int"],
+            ["name" => "recoverable", "flag" => "--recoverable", "required" => false, "type" => "bool"],
+        ],
+    ],
+    "create-project" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "create",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Creates a Neon project within an organization.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "project", "flag" => "--project", "required" => true, "type" => "\\OctridevNeon\\CreateProjectProject"],
+        ],
+    ],
+    "list-shared-projects" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listShared",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Retrieves a list of projects shared with your Neon account.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "cursor", "flag" => "--cursor", "required" => false, "type" => "string"],
+            ["name" => "limit", "flag" => "--limit", "required" => false, "type" => "int"],
+            ["name" => "search", "flag" => "--search", "required" => false, "type" => "string"],
+            ["name" => "timeout", "flag" => "--timeout", "required" => false, "type" => "int"],
+        ],
+    ],
+    "get-project" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "get",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Retrieves information about the specified project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-project" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "update",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Updates configurable properties of a Neon project, including its name, project settings, default endpoint settings, and history…",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "project", "flag" => "--project", "required" => true, "type" => "\\OctridevNeon\\UpdateProjectProject"],
+        ],
+    ],
+    "delete-project" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "delete",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Deletes the specified project and all its endpoints, branches, databases, and users.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "recover-project" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "recover",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Recovers a deleted project within the 7-day deletion recovery period.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "list-operation" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "list",
+        "dispatch" => "instance",
+        "namespacePath" => ["operation"],
+        "summary" => "Retrieves a list of operations for the specified Neon project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "cursor", "flag" => "--cursor", "required" => false, "type" => "string"],
+            ["name" => "limit", "flag" => "--limit", "required" => false, "type" => "int"],
+        ],
+    ],
+    "list-project-permissions" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listPermissions",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Lists users who have access to a project, including each permission ID, the granted-to email address, and the grant date.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "grant-project-permission" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "grantPermission",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Grants project access to the account associated with an email address.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "email", "flag" => "--email", "required" => true, "type" => "string"],
+        ],
+    ],
+    "list-project-members" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listMembers",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Lists organization members and their project roles for an organization-owned project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "cursor", "flag" => "--cursor", "required" => false, "type" => "string"],
+            ["name" => "limit", "flag" => "--limit", "required" => false, "type" => "int"],
+        ],
+    ],
+    "set-project-member-role" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "setMemberRole",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Sets or updates an organization's member's explicit role on a project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "memberId", "flag" => "--member-id", "required" => true, "type" => "string"],
+            ["name" => "role", "flag" => "--role", "required" => true, "type" => "\\OctridevNeon\\ProjectRole|string"],
+            ["name" => "confirmSelfDemotion", "flag" => "--confirm-self-demotion", "required" => false, "type" => "bool"],
+        ],
+    ],
+    "remove-project-member-role" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "removeMemberRole",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Removes an organization's member's explicit role on a project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "memberId", "flag" => "--member-id", "required" => true, "type" => "string"],
+            ["name" => "confirmSelfLockout", "flag" => "--confirm-self-lockout", "required" => false, "type" => "bool"],
+        ],
+    ],
+    "revoke-project-permission" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "revokePermission",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Revokes a user's access to a project using the ID of the access permission.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "permissionId", "flag" => "--permission-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "get-available-preload-libraries" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getAvailablePreloadLibraries",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Lists the shared preload libraries available for the specified project's Postgres version.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "create-project-transfer-request" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "createTransferRequest",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Creates a transfer request for the specified project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "ttlSeconds", "flag" => "--ttl-seconds", "required" => false, "type" => "int"],
+        ],
+    ],
+    "accept-project-transfer-request" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "acceptTransferRequest",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Accepts a transfer request for the specified project, transferring it to the specified organization or user.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "requestId", "flag" => "--request-id", "required" => true, "type" => "string"],
+            ["name" => "orgId", "flag" => "--org-id", "required" => false, "type" => "string"],
+        ],
+    ],
+    "get-project-jwks" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getJwks",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Returns the JWKS URLs available for verifying JWTs used as the authentication mechanism for the specified project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "add-project-jwks" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "addJwks",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Adds a JWKS URL to the specified project for verifying JWTs used as the authentication mechanism.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "jwksUrl", "flag" => "--jwks-url", "required" => true, "type" => "string"],
+            ["name" => "providerName", "flag" => "--provider-name", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => false, "type" => "string"],
+            ["name" => "jwtAudience", "flag" => "--jwt-audience", "required" => false, "type" => "string"],
+            ["name" => "roleNames", "flag" => "--role-names", "required" => false, "type" => "array", "list" => "always", "items" => "string"],
+            ["name" => "skipRoleCreation", "flag" => "--skip-role-creation", "required" => false, "type" => "bool"],
+        ],
+    ],
+    "delete-project-jwks" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteJwks",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Removes the specified JWKS URL from the project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "jwksId", "flag" => "--jwks-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "create-data-api" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "create",
+        "dispatch" => "instance",
+        "namespacePath" => ["dataApi"],
+        "summary" => "Creates a new instance of Neon Data API in the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "databaseName", "flag" => "--database-name", "required" => true, "type" => "string"],
+            ["name" => "authProvider", "flag" => "--auth-provider", "required" => false, "type" => "\\OctridevNeon\\CreateDataApiAuthProvider|string"],
+            ["name" => "jwksUrl", "flag" => "--jwks-url", "required" => false, "type" => "string"],
+            ["name" => "providerName", "flag" => "--provider-name", "required" => false, "type" => "string"],
+            ["name" => "jwtAudience", "flag" => "--jwt-audience", "required" => false, "type" => "string"],
+            ["name" => "addDefaultGrants", "flag" => "--add-default-grants", "required" => false, "type" => "bool"],
+            ["name" => "skipAuthSchema", "flag" => "--skip-auth-schema", "required" => false, "type" => "bool"],
+            ["name" => "settings", "flag" => "--settings", "required" => false, "type" => "\\OctridevNeon\\DataAPISettings"],
+        ],
+    ],
+    "update-data-api" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "update",
+        "dispatch" => "instance",
+        "namespacePath" => ["dataApi"],
+        "summary" => "Updates the Neon Data API configuration for the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "databaseName", "flag" => "--database-name", "required" => true, "type" => "string"],
+            ["name" => "settings", "flag" => "--settings", "required" => false, "type" => "\\OctridevNeon\\DataAPISettings"],
+        ],
+    ],
+    "delete-data-api" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "delete",
+        "dispatch" => "instance",
+        "namespacePath" => ["dataApi"],
+        "summary" => "Deletes the Neon Data API for the specified branch. Existing connections using the Data API endpoint will fail after deletion.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "databaseName", "flag" => "--database-name", "required" => true, "type" => "string"],
+        ],
+    ],
+    "get-data-api" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "get",
+        "dispatch" => "instance",
+        "namespacePath" => ["dataApi"],
+        "summary" => "Retrieves the Neon Data API configuration for the specified branch, including endpoint URL, enabled state, and database settings.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "databaseName", "flag" => "--database-name", "required" => true, "type" => "string"],
+        ],
+    ],
+    "create-auth-legacy-integration" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "createIntegration",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Deprecated. Use `/projects/{project_id}/branches/{branch_id}/auth` instead.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "authProvider", "flag" => "--auth-provider", "required" => true, "type" => "\\OctridevNeon\\NeonAuthSupportedAuthProvider|string"],
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "databaseName", "flag" => "--database-name", "required" => false, "type" => "string"],
+            ["name" => "roleName", "flag" => "--role-name", "required" => false, "type" => "string"],
+        ],
+    ],
+    "get-auth" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "get",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Retrieves the Neon Auth integration details for the specified branch, including the auth provider type and integration status.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "create-auth" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "create",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Enables Neon Auth for the specified branch by connecting it to an authentication provider.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "authProvider", "flag" => "--auth-provider", "required" => true, "type" => "\\OctridevNeon\\NeonAuthSupportedAuthProvider|string"],
+            ["name" => "databaseName", "flag" => "--database-name", "required" => false, "type" => "string"],
+        ],
+    ],
+    "disable-auth" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "disable",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Disables the Neon Auth integration for the specified branch, removing the connection to the authentication provider.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "deleteData", "flag" => "--delete-data", "required" => false, "type" => "bool"],
+        ],
+    ],
+    "list-auth-legacy-redirect-uri-whitelist-domains" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listRedirectUriWhitelistDomains",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Deprecated. Use `/projects/{project_id}/branches/{branch_id}/auth/domains` instead. Removal scheduled for March 1, 2026.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "add-auth-legacy-domain-to-redirect-uri-whitelist" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "addDomainToRedirectUriWhitelist",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Deprecated. Use `/projects/{project_id}/branches/{branch_id}/auth/domains` instead. Removal scheduled for March 1, 2026.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "domain", "flag" => "--domain", "required" => true, "type" => "string"],
+            ["name" => "authProvider", "flag" => "--auth-provider", "required" => true, "type" => "\\OctridevNeon\\NeonAuthSupportedAuthProvider|string"],
+        ],
+    ],
+    "delete-auth-legacy-domain-from-redirect-uri-whitelist" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteDomainFromRedirectUriWhitelist",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Deprecated. Use `/projects/{project_id}/branches/{branch_id}/auth/domains` instead. Removal scheduled for March 1, 2026.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "authProvider", "flag" => "--auth-provider", "required" => true, "type" => "\\OctridevNeon\\NeonAuthSupportedAuthProvider|string"],
+            ["name" => "domains", "flag" => "--domains", "required" => true, "type" => "array", "list" => "always", "items" => "array"],
+        ],
+    ],
+    "list-auth-trusted-domains" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listTrustedDomains",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Lists the trusted domains in the redirect URI whitelist for the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "add-auth-trusted-domain" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "addTrustedDomain",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Adds a domain to the redirect URI whitelist for the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "domain", "flag" => "--domain", "required" => true, "type" => "string"],
+            ["name" => "authProvider", "flag" => "--auth-provider", "required" => true, "type" => "\\OctridevNeon\\NeonAuthSupportedAuthProvider|string"],
+        ],
+    ],
+    "delete-auth-trusted-domain" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteTrustedDomain",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Removes a domain from the redirect URI whitelist for the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "authProvider", "flag" => "--auth-provider", "required" => true, "type" => "\\OctridevNeon\\NeonAuthSupportedAuthProvider|string"],
+            ["name" => "domains", "flag" => "--domains", "required" => true, "type" => "array", "list" => "always", "items" => "array"],
+        ],
+    ],
+    "create-auth-legacy-provider-sdk-keys" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "createProviderSdkKeys",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Generates SDK or API Keys for the auth provider.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "authProvider", "flag" => "--auth-provider", "required" => true, "type" => "\\OctridevNeon\\NeonAuthSupportedAuthProvider|string"],
+        ],
+    ],
+    "create-auth-legacy-user" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "createUser",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Deprecated. Use `/projects/{project_id}/branches/{branch_id}/auth/users` instead.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "authProvider", "flag" => "--auth-provider", "required" => true, "type" => "\\OctridevNeon\\NeonAuthSupportedAuthProvider|string"],
+            ["name" => "email", "flag" => "--email", "required" => true, "type" => "string"],
+            ["name" => "name", "flag" => "--name", "required" => false, "type" => "string"],
+        ],
+    ],
+    "create-auth-user" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "createUser",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Creates a new user in the Neon Auth user directory for the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "email", "flag" => "--email", "required" => true, "type" => "string"],
+            ["name" => "name", "flag" => "--name", "required" => false, "type" => "string"],
+        ],
+    ],
+    "delete-auth-user" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteUser",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Deletes the specified user from the Neon Auth user directory for the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "authUserId", "flag" => "--auth-user-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-auth-user-role" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateUserRole",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Updates the role of a user in the Neon Auth user directory for the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "authUserId", "flag" => "--auth-user-id", "required" => true, "type" => "string"],
+            ["name" => "roles", "flag" => "--roles", "required" => true, "type" => "array", "list" => "always", "items" => "string"],
+        ],
+    ],
+    "delete-auth-legacy-user" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteUser",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Deprecated. Use `/projects/{project_id}/branches/{branch_id}/auth/users/{auth_user_id}` instead.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "authUserId", "flag" => "--auth-user-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "transfer-auth-legacy-provider" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "transferProvider",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Transfers ownership of your Neon-managed auth project to your own auth provider account.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "authProvider", "flag" => "--auth-provider", "required" => true, "type" => "\\OctridevNeon\\NeonAuthSupportedAuthProvider|string"],
+        ],
+    ],
+    "list-auth-legacy-integrations" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listIntegrations",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Deprecated. Use `/projects/{project_id}/branches/{branch_id}/auth` instead. Removal scheduled for March 1, 2026.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "list-auth-legacy-oauth-providers" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listOauthProviders",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Deprecated. Use `/projects/{project_id}/branches/{branch_id}/auth/oauth_providers` instead. Removal scheduled for March 1, 2026.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "add-auth-legacy-oauth-provider" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "addOauthProvider",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Deprecated. Use `/projects/{project_id}/branches/{branch_id}/auth/oauth_providers` instead. Removal scheduled for March 1, 2026.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "id", "flag" => "--id", "required" => true, "type" => "\\OctridevNeon\\NeonAuthOauthProviderId|string"],
+            ["name" => "clientId", "flag" => "--client-id", "required" => false, "type" => "string"],
+            ["name" => "clientSecret", "flag" => "--client-secret", "required" => false, "type" => "string"],
+            ["name" => "microsoftTenantId", "flag" => "--microsoft-tenant-id", "required" => false, "type" => "string"],
+        ],
+    ],
+    "list-auth-oauth-providers" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listOauthProviders",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Lists the OAuth providers configured for the specified branch's Neon Auth integration.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "add-auth-oauth-provider" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "addOauthProvider",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Adds an OAuth provider configuration to the specified branch's Neon Auth integration.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "id", "flag" => "--id", "required" => true, "type" => "\\OctridevNeon\\NeonAuthOauthProviderId|string"],
+            ["name" => "clientId", "flag" => "--client-id", "required" => false, "type" => "string"],
+            ["name" => "clientSecret", "flag" => "--client-secret", "required" => false, "type" => "string"],
+            ["name" => "microsoftTenantId", "flag" => "--microsoft-tenant-id", "required" => false, "type" => "string"],
+        ],
+    ],
+    "update-auth-legacy-oauth-provider" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateOauthProvider",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Deprecated. Use `/projects/{project_id}/branches/{branch_id}/auth/oauth_providers/{oauth_provider_id}` instead.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "oauthProviderId", "flag" => "--oauth-provider-id", "required" => true, "type" => "\\OctridevNeon\\NeonAuthOauthProviderId|string"],
+            ["name" => "clientId", "flag" => "--client-id", "required" => false, "type" => "string"],
+            ["name" => "clientSecret", "flag" => "--client-secret", "required" => false, "type" => "string"],
+            ["name" => "microsoftTenantId", "flag" => "--microsoft-tenant-id", "required" => false, "type" => "string"],
+        ],
+    ],
+    "delete-auth-legacy-oauth-provider" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteOauthProvider",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Deprecated. Use `/projects/{project_id}/branches/{branch_id}/auth/oauth_providers/{oauth_provider_id}` instead.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "oauthProviderId", "flag" => "--oauth-provider-id", "required" => true, "type" => "\\OctridevNeon\\NeonAuthOauthProviderId|string"],
+        ],
+    ],
+    "update-auth-oauth-provider" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateOauthProvider",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Updates an OAuth provider for the specified project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "oauthProviderId", "flag" => "--oauth-provider-id", "required" => true, "type" => "\\OctridevNeon\\NeonAuthOauthProviderId|string"],
+            ["name" => "clientId", "flag" => "--client-id", "required" => false, "type" => "string"],
+            ["name" => "clientSecret", "flag" => "--client-secret", "required" => false, "type" => "string"],
+            ["name" => "microsoftTenantId", "flag" => "--microsoft-tenant-id", "required" => false, "type" => "string"],
+        ],
+    ],
+    "delete-auth-oauth-provider" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteOauthProvider",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Deletes an OAuth provider from the specified project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "oauthProviderId", "flag" => "--oauth-provider-id", "required" => true, "type" => "\\OctridevNeon\\NeonAuthOauthProviderId|string"],
+        ],
+    ],
+    "get-auth-legacy-email-server" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getEmailServer",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Deprecated. Use `/projects/{project_id}/branches/{branch_id}/auth/email_provider` instead. Removal scheduled for March 1, 2026.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-auth-legacy-email-server" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateEmailServer",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Updates the email server configuration for a Neon project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "body", "flag" => "--body", "required" => true, "type" => "\\OctridevNeon\\NeonAuthEmailServerConfig"],
+        ],
+    ],
+    "send-auth-test-email" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "sendTestEmail",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Sends a test email using the SMTP server settings supplied in the request body to verify connectivity and credentials.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "host", "flag" => "--host", "required" => true, "type" => "string"],
+            ["name" => "port", "flag" => "--port", "required" => true, "type" => "int"],
+            ["name" => "username", "flag" => "--username", "required" => true, "type" => "string"],
+            ["name" => "password", "flag" => "--password", "required" => true, "type" => "string"],
+            ["name" => "senderEmail", "flag" => "--sender-email", "required" => true, "type" => "string"],
+            ["name" => "senderName", "flag" => "--sender-name", "required" => true, "type" => "string"],
+            ["name" => "recipientEmail", "flag" => "--recipient-email", "required" => true, "type" => "string"],
+        ],
+    ],
+    "send-auth-email-provider-test" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "sendEmailProviderTest",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Sends a test email using the branch's already-saved custom SMTP configuration.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "recipientEmail", "flag" => "--recipient-email", "required" => true, "type" => "string"],
+        ],
+    ],
+    "get-auth-email-and-password-config" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getEmailAndPasswordConfig",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Retrieves the email and password authentication configuration for the specified branch's Neon Auth integration, including whether…",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-auth-email-and-password-config" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateEmailAndPasswordConfig",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Updates the email and password authentication configuration for the specified branch's Neon Auth integration.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "enabled", "flag" => "--enabled", "required" => false, "type" => "bool"],
+            ["name" => "emailVerificationMethod", "flag" => "--email-verification-method", "required" => false, "type" => "\\OctridevNeon\\NeonAuthEmailVerificationMethod|string"],
+            ["name" => "requireEmailVerification", "flag" => "--require-email-verification", "required" => false, "type" => "bool"],
+            ["name" => "autoSignInAfterVerification", "flag" => "--auto-sign-in-after-verification", "required" => false, "type" => "bool"],
+            ["name" => "sendVerificationEmailOnSignUp", "flag" => "--send-verification-email-on-sign-up", "required" => false, "type" => "bool"],
+            ["name" => "sendVerificationEmailOnSignIn", "flag" => "--send-verification-email-on-sign-in", "required" => false, "type" => "bool"],
+            ["name" => "disableSignUp", "flag" => "--disable-sign-up", "required" => false, "type" => "bool"],
+        ],
+    ],
+    "get-auth-email-provider" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getEmailProvider",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Retrieves the email provider configuration for the specified branch's Neon Auth integration, including the provider type and…",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-auth-email-provider" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateEmailProvider",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Updates the email provider configuration for a branch's Neon Auth integration.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "body", "flag" => "--body", "required" => true, "type" => "\\OctridevNeon\\NeonAuthEmailServerConfig"],
+        ],
+    ],
+    "delete-auth-legacy-integration" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteIntegration",
+        "dispatch" => "instance",
+        "namespacePath" => ["authLegacy"],
+        "summary" => "Deprecated. Use `/projects/{project_id}/branches/{branch_id}/auth` instead. Removal scheduled for March 1, 2026.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "authProvider", "flag" => "--auth-provider", "required" => true, "type" => "\\OctridevNeon\\NeonAuthSupportedAuthProvider|string"],
+            ["name" => "deleteData", "flag" => "--delete-data", "required" => false, "type" => "bool"],
+        ],
+    ],
+    "get-connection-uri" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getConnectionUri",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Retrieves a connection URI for the specified database.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "databaseName", "flag" => "--database-name", "required" => true, "type" => "string"],
+            ["name" => "roleName", "flag" => "--role-name", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => false, "type" => "string"],
+            ["name" => "endpointId", "flag" => "--endpoint-id", "required" => false, "type" => "string"],
+            ["name" => "pooled", "flag" => "--pooled", "required" => false, "type" => "bool"],
+        ],
+    ],
+    "get-auth-allow-localhost" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getAllowLocalhost",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Retrieves the localhost allow setting for the specified branch's Neon Auth integration.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-auth-allow-localhost" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateAllowLocalhost",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Updates the localhost allow setting for the specified branch's Neon Auth integration.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "allowLocalhost", "flag" => "--allow-localhost", "required" => true, "type" => "bool"],
+        ],
+    ],
+    "get-auth-plugin-configs" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getPluginConfigs",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Returns all plugin configurations for Neon Auth in a single response.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-auth-organization-plugin" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateOrganizationPlugin",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Updates the organization plugin configuration for Neon Auth. The organization plugin enables multi-tenant organization support.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "enabled", "flag" => "--enabled", "required" => false, "type" => "bool"],
+            ["name" => "organizationLimit", "flag" => "--organization-limit", "required" => false, "type" => "int"],
+            ["name" => "membershipLimit", "flag" => "--membership-limit", "required" => false, "type" => "int"],
+            ["name" => "creatorRole", "flag" => "--creator-role", "required" => false, "type" => "\\OctridevNeon\\UpdateAuthOrganizationPluginCreatorRole|string"],
+            ["name" => "sendInvitationEmail", "flag" => "--send-invitation-email", "required" => false, "type" => "bool"],
+        ],
+    ],
+    "update-auth-config" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateConfig",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Updates the auth configuration for the branch. Currently supports updating the application name used in auth emails.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "name", "flag" => "--name", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-auth-magic-link-plugin" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateMagicLinkPlugin",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Updates the magic link plugin configuration for Neon Auth.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "enabled", "flag" => "--enabled", "required" => false, "type" => "bool"],
+            ["name" => "expiresIn", "flag" => "--expires-in", "required" => false, "type" => "int"],
+            ["name" => "disableSignUp", "flag" => "--disable-sign-up", "required" => false, "type" => "bool"],
+        ],
+    ],
+    "get-auth-phone-number-plugin" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getPhoneNumberPlugin",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Returns the phone number plugin configuration for Neon Auth. The phone number plugin enables phone-based OTP authentication.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-auth-phone-number-plugin" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updatePhoneNumberPlugin",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Updates the phone number plugin configuration for Neon Auth.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "enabled", "flag" => "--enabled", "required" => false, "type" => "bool"],
+            ["name" => "otpExpiresIn", "flag" => "--otp-expires-in", "required" => false, "type" => "int"],
+        ],
+    ],
+    "get-auth-oauth-provider-plugin" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getOAuthProviderPlugin",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Returns the OAuth provider plugin configuration for Neon Auth.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-auth-oauth-provider-plugin" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateOAuthProviderPlugin",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Updates the OAuth provider plugin configuration for Neon Auth.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "enabled", "flag" => "--enabled", "required" => false, "type" => "bool"],
+            ["name" => "loginPage", "flag" => "--login-page", "required" => false, "type" => "string"],
+            ["name" => "consentPage", "flag" => "--consent-page", "required" => false, "type" => "string"],
+            ["name" => "mcp", "flag" => "--mcp", "required" => false, "type" => "\\OctridevNeon\\NeonAuthOAuthProviderMcpUpdate"],
+            ["name" => "resources", "flag" => "--resources", "required" => false, "type" => "array", "list" => "always", "items" => "array"],
+        ],
+    ],
+    "list-auth-oauth-clients" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listOAuthClients",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Lists the OAuth clients registered for the branch's Neon Auth OAuth provider. Client secrets are never returned.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "create-auth-oauth-client" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "createOAuthClient",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Registers an OAuth client with the branch's Neon Auth OAuth provider.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "name", "flag" => "--name", "required" => true, "type" => "string"],
+            ["name" => "redirectUris", "flag" => "--redirect-uris", "required" => true, "type" => "array", "list" => "always", "items" => "string"],
+            ["name" => "type", "flag" => "--type", "required" => true, "type" => "\\OctridevNeon\\NeonAuthOAuthClientType|string"],
+            ["name" => "resources", "flag" => "--resources", "required" => true, "type" => "array", "list" => "always", "items" => "string"],
+            ["name" => "skipConsent", "flag" => "--skip-consent", "required" => false, "type" => "bool"],
+        ],
+    ],
+    "get-auth-oauth-client" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getOAuthClient",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Returns an OAuth client registered with the branch's Neon Auth OAuth provider. The client secret is never returned.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "clientId", "flag" => "--client-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-auth-oauth-client" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateOAuthClient",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Updates an OAuth client.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "clientId", "flag" => "--client-id", "required" => true, "type" => "string"],
+            ["name" => "name", "flag" => "--name", "required" => false, "type" => "string"],
+            ["name" => "redirectUris", "flag" => "--redirect-uris", "required" => false, "type" => "array", "list" => "always", "items" => "string"],
+            ["name" => "skipConsent", "flag" => "--skip-consent", "required" => false, "type" => "bool"],
+            ["name" => "disabled", "flag" => "--disabled", "required" => false, "type" => "bool"],
+            ["name" => "resources", "flag" => "--resources", "required" => false, "type" => "array", "list" => "always", "items" => "string"],
+        ],
+    ],
+    "delete-auth-oauth-client" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteOAuthClient",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Deletes an OAuth client. Tokens already issued to the client are not revoked.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "clientId", "flag" => "--client-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "rotate-auth-oauth-client-secret" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "rotateOAuthClientSecret",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Generates a new secret for a confidential OAuth client and invalidates the previous one. The new secret is shown only once.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "clientId", "flag" => "--client-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "get-auth-webhook-config" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getWebhookConfig",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Returns the webhook configuration for the specified branch's Neon Auth integration, including the endpoint URL and the events…",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-auth-webhook-config" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateWebhookConfig",
+        "dispatch" => "instance",
+        "namespacePath" => ["auth"],
+        "summary" => "Updates the webhook configuration for the specified branch's Neon Auth integration.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "enabled", "flag" => "--enabled", "required" => true, "type" => "bool"],
+            ["name" => "webhookUrl", "flag" => "--webhook-url", "required" => false, "type" => "string"],
+            ["name" => "enabledEvents", "flag" => "--enabled-events", "required" => false, "type" => "array", "list" => "always", "items" => "string"],
+            ["name" => "timeoutSeconds", "flag" => "--timeout-seconds", "required" => false, "type" => "int"],
+        ],
+    ],
+    "create-branch" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "create",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Creates a branch in the specified project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "endpoints", "flag" => "--endpoints", "required" => false, "type" => "array", "list" => "always", "items" => "array"],
+            ["name" => "branch", "flag" => "--branch", "required" => false, "type" => "\\OctridevNeon\\CreateBranchBranch"],
+            ["name" => "annotationValue", "flag" => "--annotation-value", "required" => false, "type" => "array"],
+        ],
+    ],
+    "list-branch" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "list",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Retrieves a list of branches for the specified project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "search", "flag" => "--search", "required" => false, "type" => "string"],
+            ["name" => "sortBy", "flag" => "--sort-by", "required" => false, "type" => "\\OctridevNeon\\ListBranchSortBy|string"],
+            ["name" => "cursor", "flag" => "--cursor", "required" => false, "type" => "string"],
+            ["name" => "sortOrder", "flag" => "--sort-order", "required" => false, "type" => "\\OctridevNeon\\ListBranchSortOrder|string"],
+            ["name" => "limit", "flag" => "--limit", "required" => false, "type" => "int"],
+            ["name" => "includeDeleted", "flag" => "--include-deleted", "required" => false, "type" => "bool"],
+        ],
+    ],
+    "create-branch-anonymized" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "createAnonymized",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Creates a branch with anonymized data using PostgreSQL Anonymizer for static masking.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "annotationValue", "flag" => "--annotation-value", "required" => false, "type" => "array"],
+            ["name" => "branchCreate", "flag" => "--branch-create", "required" => false, "type" => "\\OctridevNeon\\BranchCreateRequest"],
+            ["name" => "maskingRules", "flag" => "--masking-rules", "required" => false, "type" => "array", "list" => "always", "items" => "array"],
+            ["name" => "startAnonymization", "flag" => "--start-anonymization", "required" => false, "type" => "bool"],
+        ],
+    ],
+    "count-branch" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "count",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Retrieves the total number of branches in the specified project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "search", "flag" => "--search", "required" => false, "type" => "string"],
+        ],
+    ],
+    "get-branch" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "get",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Retrieves information about the specified branch. A `branch_id` value has a `br-` prefix.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "delete-branch" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "delete",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Deletes the specified branch from a project and places all compute endpoints into an idle state, breaking existing client…",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-branch" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "update",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Updates the specified branch. For more information, see [Manage branches](https://neon.com/docs/manage/branches/).",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "branch", "flag" => "--branch", "required" => true, "type" => "\\OctridevNeon\\UpdateBranchBranch"],
+        ],
+    ],
+    "restore-branch" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "restore",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Restores a branch to an earlier state in its own or another branch's history by specifying an LSN or timestamp.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "sourceBranchId", "flag" => "--source-branch-id", "required" => true, "type" => "string"],
+            ["name" => "sourceLsn", "flag" => "--source-lsn", "required" => false, "type" => "string"],
+            ["name" => "sourceTimestamp", "flag" => "--source-timestamp", "required" => false, "type" => "\\OctridevNeon\\\\DateTimeInterface|string"],
+            ["name" => "preserveUnderName", "flag" => "--preserve-under-name", "required" => false, "type" => "string"],
+        ],
+    ],
+    "get-branch-schema" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getSchema",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Retrieves the database schema.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "dbName", "flag" => "--db-name", "required" => true, "type" => "string"],
+            ["name" => "lsn", "flag" => "--lsn", "required" => false, "type" => "string"],
+            ["name" => "timestamp", "flag" => "--timestamp", "required" => false, "type" => "\\OctridevNeon\\\\DateTimeInterface|string"],
+            ["name" => "format", "flag" => "--format", "required" => false, "type" => "string"],
+        ],
+    ],
+    "compare-branch-schema" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "compareSchema",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Compares the schema from the specified database with another branch's schema.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "dbName", "flag" => "--db-name", "required" => true, "type" => "string"],
+            ["name" => "baseBranchId", "flag" => "--base-branch-id", "required" => false, "type" => "string"],
+            ["name" => "lsn", "flag" => "--lsn", "required" => false, "type" => "string"],
+            ["name" => "timestamp", "flag" => "--timestamp", "required" => false, "type" => "\\OctridevNeon\\\\DateTimeInterface|string"],
+            ["name" => "baseLsn", "flag" => "--base-lsn", "required" => false, "type" => "string"],
+            ["name" => "baseTimestamp", "flag" => "--base-timestamp", "required" => false, "type" => "\\OctridevNeon\\\\DateTimeInterface|string"],
+        ],
+    ],
+    "get-masking-rules" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getMaskingRules",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Retrieves the masking rules for the specified anonymized branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-masking-rules" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateMaskingRules",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Updates the masking rules for the specified anonymized branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "maskingRules", "flag" => "--masking-rules", "required" => true, "type" => "array", "list" => "always", "items" => "array"],
+        ],
+    ],
+    "get-anonymized-branch-status" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getAnonymizedStatus",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Retrieves the current status of an anonymized branch, including its state and progress information.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "start-anonymization" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "startAnonymization",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Starts the anonymization process for an anonymized branch that is in the initialized, error, or anonymized state.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "set-branch-default" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "setDefault",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Sets the specified branch as the project's default branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "finalize-restore-branch" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "finalizeRestore",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Finalizes a branch restore from a snapshot, making the restored branch function as the original branch it replaced.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "name", "flag" => "--name", "required" => false, "type" => "string"],
+        ],
+    ],
+    "list-branch-endpoints" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listEndpoints",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Retrieves a list of compute endpoints for the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "list-branch-databases" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listDatabases",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Retrieves a list of databases for the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "create-branch-database" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "createDatabase",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Creates a database in the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "database", "flag" => "--database", "required" => true, "type" => "\\OctridevNeon\\CreateBranchDatabaseDatabase"],
+        ],
+    ],
+    "get-branch-database" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getDatabase",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Retrieves information about the specified database.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "databaseName", "flag" => "--database-name", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-branch-database" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateDatabase",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Updates the specified database in the branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "databaseName", "flag" => "--database-name", "required" => true, "type" => "string"],
+            ["name" => "database", "flag" => "--database", "required" => true, "type" => "\\OctridevNeon\\UpdateBranchDatabaseDatabase"],
+        ],
+    ],
+    "delete-branch-database" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteDatabase",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Deletes the specified database from the branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "databaseName", "flag" => "--database-name", "required" => true, "type" => "string"],
+        ],
+    ],
+    "list-branch-roles" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listRoles",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Retrieves a list of Postgres roles from the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "create-branch-role" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "createRole",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Creates a Postgres role in the specified branch. For related information, see [Manage roles](https://neon.com/docs/manage/roles/).",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "role", "flag" => "--role", "required" => true, "type" => "\\OctridevNeon\\CreateBranchRoleRole"],
+        ],
+    ],
+    "get-branch-role" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getRole",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Retrieves details about the specified role.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "roleName", "flag" => "--role-name", "required" => true, "type" => "string"],
+        ],
+    ],
+    "delete-branch-role" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteRole",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Deletes the specified Postgres role from the branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "roleName", "flag" => "--role-name", "required" => true, "type" => "string"],
+        ],
+    ],
+    "get-branch-role-password" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getRolePassword",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Retrieves the password for the specified Postgres role, if possible.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "roleName", "flag" => "--role-name", "required" => true, "type" => "string"],
+        ],
+    ],
+    "get-realtime" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "get",
+        "dispatch" => "instance",
+        "namespacePath" => ["realtime"],
+        "summary" => "Retrieves whether Realtime is enabled for the branch, whether a change is still being applied, and, once provisioned, its…",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "enable-realtime" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "enable",
+        "dispatch" => "instance",
+        "namespacePath" => ["realtime"],
+        "summary" => "Enables Realtime for the branch, or applies new options to an enabled branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "allowedOrigins", "flag" => "--allowed-origins", "required" => false, "type" => "array", "list" => "always", "items" => "string"],
+        ],
+    ],
+    "disable-realtime" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "disable",
+        "dispatch" => "instance",
+        "namespacePath" => ["realtime"],
+        "summary" => "Disables Realtime for the branch and discards its shared secret. Deprovisioning is asynchronous.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "get-realtime-secret" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getSecret",
+        "dispatch" => "instance",
+        "namespacePath" => ["realtime"],
+        "summary" => "Retrieves the secret the application backend issues Realtime tokens with.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "rotate-realtime-secret" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "rotateSecret",
+        "dispatch" => "instance",
+        "namespacePath" => ["realtime"],
+        "summary" => "Replaces the branch's Realtime shared secret.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "reset-branch-role-password" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "resetRolePassword",
+        "dispatch" => "instance",
+        "namespacePath" => ["branch"],
+        "summary" => "Resets the password for the specified Postgres role.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "roleName", "flag" => "--role-name", "required" => true, "type" => "string"],
+        ],
+    ],
+    "list-project-vpc-endpoints" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listVpcEndpoints",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Lists VPC endpoint restrictions for the specified Neon project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "assign-project-vpc-endpoint" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "assignVpcEndpoint",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Sets or updates a VPC endpoint restriction for a Neon project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "vpcEndpointId", "flag" => "--vpc-endpoint-id", "required" => true, "type" => "string"],
+            ["name" => "label", "flag" => "--label", "required" => true, "type" => "string"],
+        ],
+    ],
+    "delete-project-vpc-endpoint" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteVpcEndpoint",
+        "dispatch" => "instance",
+        "namespacePath" => ["project"],
+        "summary" => "Removes the specified VPC endpoint restriction from a Neon project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "vpcEndpointId", "flag" => "--vpc-endpoint-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "create-endpoint" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "create",
+        "dispatch" => "instance",
+        "namespacePath" => ["endpoint"],
+        "summary" => "Creates a compute endpoint for the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "endpoint", "flag" => "--endpoint", "required" => true, "type" => "\\OctridevNeon\\CreateEndpointEndpoint"],
+        ],
+    ],
+    "list-endpoint" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "list",
+        "dispatch" => "instance",
+        "namespacePath" => ["endpoint"],
+        "summary" => "Retrieves a list of compute endpoints for the specified project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "get-endpoint" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "get",
+        "dispatch" => "instance",
+        "namespacePath" => ["endpoint"],
+        "summary" => "Retrieves information about the specified compute endpoint.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "endpointId", "flag" => "--endpoint-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "delete-endpoint" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "delete",
+        "dispatch" => "instance",
+        "namespacePath" => ["endpoint"],
+        "summary" => "Deletes the specified compute endpoint.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "endpointId", "flag" => "--endpoint-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-endpoint" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "update",
+        "dispatch" => "instance",
+        "namespacePath" => ["endpoint"],
+        "summary" => "Updates the specified compute endpoint.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "endpointId", "flag" => "--endpoint-id", "required" => true, "type" => "string"],
+            ["name" => "endpoint", "flag" => "--endpoint", "required" => true, "type" => "\\OctridevNeon\\UpdateEndpointEndpoint"],
+        ],
+    ],
+    "start-endpoint" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "start",
+        "dispatch" => "instance",
+        "namespacePath" => ["endpoint"],
+        "summary" => "Starts a compute endpoint. The compute endpoint is ready to use after the last operation in the chain finishes successfully.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "endpointId", "flag" => "--endpoint-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "suspend-endpoint" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "suspend",
+        "dispatch" => "instance",
+        "namespacePath" => ["endpoint"],
+        "summary" => "Suspends the specified compute endpoint.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "endpointId", "flag" => "--endpoint-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "restart-endpoint" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "restart",
+        "dispatch" => "instance",
+        "namespacePath" => ["endpoint"],
+        "summary" => "Restarts the specified compute endpoint by immediately suspending it and then starting it again.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "endpointId", "flag" => "--endpoint-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "get-consumption-history-per-project" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getHistoryPerProject",
+        "dispatch" => "instance",
+        "namespacePath" => ["consumption"],
+        "summary" => "Retrieves consumption metrics for Scale, Business, and Enterprise plan projects.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "from", "flag" => "--from", "required" => true, "type" => "\\OctridevNeon\\\\DateTimeInterface|string"],
+            ["name" => "to", "flag" => "--to", "required" => true, "type" => "\\OctridevNeon\\\\DateTimeInterface|string"],
+            ["name" => "granularity", "flag" => "--granularity", "required" => true, "type" => "\\OctridevNeon\\ConsumptionHistoryGranularity|string"],
+            ["name" => "cursor", "flag" => "--cursor", "required" => false, "type" => "string"],
+            ["name" => "limit", "flag" => "--limit", "required" => false, "type" => "int"],
+            ["name" => "projectIds", "flag" => "--project-ids", "required" => false, "type" => "array", "list" => "always", "items" => "string"],
+            ["name" => "orgId", "flag" => "--org-id", "required" => false, "type" => "string"],
+            ["name" => "includeV1Metrics", "flag" => "--include-v1-metrics", "required" => false, "type" => "bool"],
+            ["name" => "metrics", "flag" => "--metrics", "required" => false, "type" => "array", "list" => "always", "items" => "string"],
+        ],
+    ],
+    "get-consumption-history-per-project-v2" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getHistoryPerProjectV2",
+        "dispatch" => "instance",
+        "namespacePath" => ["consumption"],
+        "summary" => "Returns consumption metrics for up to `limit` projects per page.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "from", "flag" => "--from", "required" => true, "type" => "\\OctridevNeon\\\\DateTimeInterface|string"],
+            ["name" => "to", "flag" => "--to", "required" => true, "type" => "\\OctridevNeon\\\\DateTimeInterface|string"],
+            ["name" => "granularity", "flag" => "--granularity", "required" => true, "type" => "\\OctridevNeon\\ConsumptionHistoryGranularity|string"],
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+            ["name" => "metrics", "flag" => "--metrics", "required" => true, "type" => "array", "list" => "always", "items" => "string"],
+            ["name" => "cursor", "flag" => "--cursor", "required" => false, "type" => "string"],
+            ["name" => "limit", "flag" => "--limit", "required" => false, "type" => "int"],
+            ["name" => "projectIds", "flag" => "--project-ids", "required" => false, "type" => "array", "list" => "always", "items" => "string"],
+        ],
+    ],
+    "get-consumption-history-per-branch-v2" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getHistoryPerBranchV2",
+        "dispatch" => "instance",
+        "namespacePath" => ["consumption"],
+        "summary" => "Returns consumption metrics for each branch across one or more projects listed in `project_ids` (1 to 100 projects).",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectIds", "flag" => "--project-ids", "required" => true, "type" => "array", "list" => "always", "items" => "string"],
+            ["name" => "from", "flag" => "--from", "required" => true, "type" => "\\OctridevNeon\\\\DateTimeInterface|string"],
+            ["name" => "to", "flag" => "--to", "required" => true, "type" => "\\OctridevNeon\\\\DateTimeInterface|string"],
+            ["name" => "granularity", "flag" => "--granularity", "required" => true, "type" => "\\OctridevNeon\\ConsumptionHistoryGranularity|string"],
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+            ["name" => "metrics", "flag" => "--metrics", "required" => true, "type" => "array", "list" => "always", "items" => "string"],
+            ["name" => "cursor", "flag" => "--cursor", "required" => false, "type" => "string"],
+            ["name" => "limit", "flag" => "--limit", "required" => false, "type" => "int"],
+            ["name" => "branchIds", "flag" => "--branch-ids", "required" => false, "type" => "array", "list" => "always", "items" => "string"],
+        ],
+    ],
+    "get-organization" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "get",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Retrieves details for the specified organization, including its name, plan, and configuration.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "list-organizations-api-keys" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listApiKeys",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Retrieves the API keys for the specified organization.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "create-organizations-api-key" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "createApiKey",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Creates an API key for the specified organization.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+            ["name" => "keyName", "flag" => "--key-name", "required" => true, "type" => "string"],
+            ["name" => "projectId", "flag" => "--project-id", "required" => false, "type" => "string"],
+        ],
+    ],
+    "revoke-organizations-api-key" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "revokeApiKey",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Revokes the specified organization API key.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+            ["name" => "keyId", "flag" => "--key-id", "required" => true, "type" => "int"],
+        ],
+    ],
+    "get-organization-spending-limit" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getSpendingLimit",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Returns the configured monthly spending limit for the specified organization. `spending_limit_cents: null` indicates that no…",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "set-organization-spending-limit" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "setSpendingLimit",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Sets the monthly spending limit for the specified organization.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+            ["name" => "spendingLimitCents", "flag" => "--spending-limit-cents", "required" => true, "type" => "int"],
+        ],
+    ],
+    "delete-organization-spending-limit" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteSpendingLimit",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Removes the configured monthly spending limit for the specified organization.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "list-organizations-members" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listMembers",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Retrieves a paginated list of members for the specified organization.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+            ["name" => "sortBy", "flag" => "--sort-by", "required" => false, "type" => "\\OctridevNeon\\ListOrganizationsMembersSortBy|string"],
+            ["name" => "cursor", "flag" => "--cursor", "required" => false, "type" => "string"],
+            ["name" => "sortOrder", "flag" => "--sort-order", "required" => false, "type" => "\\OctridevNeon\\ListOrganizationsMembersSortOrder|string"],
+            ["name" => "limit", "flag" => "--limit", "required" => false, "type" => "int"],
+        ],
+    ],
+    "get-organization-member" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getMember",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Retrieves information about the specified organization member.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+            ["name" => "memberId", "flag" => "--member-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-organization-member" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateMember",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Updates the role of an existing member in the specified organization.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+            ["name" => "memberId", "flag" => "--member-id", "required" => true, "type" => "string"],
+            ["name" => "role", "flag" => "--role", "required" => true, "type" => "\\OctridevNeon\\MemberRole|string"],
+        ],
+    ],
+    "remove-organization-member" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "removeMember",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Removes the specified member from the organization.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+            ["name" => "memberId", "flag" => "--member-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "list-organizations-invitations" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listInvitations",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Retrieves pending and accepted invitations for the specified organization.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "create-organization-invitations" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "createInvitations",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Creates invitations for a specific organization.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+            ["name" => "invitations", "flag" => "--invitations", "required" => true, "type" => "array", "list" => "always", "items" => "array"],
+        ],
+    ],
+    "transfer-organizations-projects" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "transferProjects",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Transfers selected projects, identified by their IDs, from your organization to another specified organization.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "sourceOrgId", "flag" => "--source-org-id", "required" => true, "type" => "string"],
+            ["name" => "destinationOrgId", "flag" => "--destination-org-id", "required" => true, "type" => "string"],
+            ["name" => "projectIds", "flag" => "--project-ids", "required" => true, "type" => "array", "list" => "always", "items" => "string"],
+        ],
+    ],
+    "list-organization-vpc-endpoints-all-regions" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listVpcEndpointsAllRegions",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Retrieves the list of VPC endpoints for the specified Neon organization across all regions.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "list-organization-vpc-endpoints" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listVpcEndpoints",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Retrieves the list of VPC endpoints for the specified Neon organization.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+            ["name" => "regionId", "flag" => "--region-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "get-organizations-vpc-endpoint" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getVpcEndpoint",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Retrieves the current state and configuration details of a specified VPC endpoint.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+            ["name" => "regionId", "flag" => "--region-id", "required" => true, "type" => "string"],
+            ["name" => "vpcEndpointId", "flag" => "--vpc-endpoint-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "assign-organization-vpc-endpoint" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "assignVpcEndpoint",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Assigns a VPC endpoint to a Neon organization or updates its existing assignment.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+            ["name" => "regionId", "flag" => "--region-id", "required" => true, "type" => "string"],
+            ["name" => "vpcEndpointId", "flag" => "--vpc-endpoint-id", "required" => true, "type" => "string"],
+            ["name" => "label", "flag" => "--label", "required" => true, "type" => "string"],
+        ],
+    ],
+    "delete-organization-vpc-endpoint" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteVpcEndpoint",
+        "dispatch" => "instance",
+        "namespacePath" => ["organizations"],
+        "summary" => "Deletes the VPC endpoint from the specified Neon organization.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => true, "type" => "string"],
+            ["name" => "regionId", "flag" => "--region-id", "required" => true, "type" => "string"],
+            ["name" => "vpcEndpointId", "flag" => "--vpc-endpoint-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "get-active-regions" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getActive",
+        "dispatch" => "instance",
+        "namespacePath" => ["region"],
+        "summary" => "Lists supported Neon regions.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "orgId", "flag" => "--org-id", "required" => false, "type" => "string"],
+        ],
+    ],
+    "get-current-user-info" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getCurrentInfo",
+        "dispatch" => "instance",
+        "namespacePath" => ["users"],
+        "summary" => "Retrieves information about the currently authenticated Neon user, including account identifiers, plan details, and linked auth…",
+        "argumentStyle" => "positional",
+        "args" => [
+
+        ],
+    ],
+    "get-current-user-organizations" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getCurrentOrganizations",
+        "dispatch" => "instance",
+        "namespacePath" => ["users"],
+        "summary" => "Retrieves the organizations that the currently authenticated user belongs to.",
+        "argumentStyle" => "positional",
+        "args" => [
+
+        ],
+    ],
+    "transfer-users-projects" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "transferProjects",
+        "dispatch" => "instance",
+        "namespacePath" => ["users"],
+        "summary" => "Deprecated. Personal accounts have been migrated to organizations, so this operation no longer applies.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "destinationOrgId", "flag" => "--destination-org-id", "required" => true, "type" => "string"],
+            ["name" => "projectIds", "flag" => "--project-ids", "required" => true, "type" => "array", "list" => "always", "items" => "string"],
+        ],
+    ],
+    "get-auth-details" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getAuthDetails",
+        "dispatch" => "instance",
+        "namespacePath" => ["users"],
+        "summary" => "Returns authentication details for the credentials used in the request, including the credential type (API key, Bearer token, or…",
+        "argumentStyle" => "positional",
+        "args" => [
+
+        ],
+    ],
+    "create-snapshot" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "create",
+        "dispatch" => "instance",
+        "namespacePath" => ["snapshot"],
+        "summary" => "Creates a snapshot from the specified branch. This operation may initiate an asynchronous process.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "lsn", "flag" => "--lsn", "required" => false, "type" => "string"],
+            ["name" => "timestamp", "flag" => "--timestamp", "required" => false, "type" => "string"],
+            ["name" => "name", "flag" => "--name", "required" => false, "type" => "string"],
+            ["name" => "expiresAt", "flag" => "--expires-at", "required" => false, "type" => "string"],
+        ],
+    ],
+    "list-snapshots" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "list",
+        "dispatch" => "instance",
+        "namespacePath" => ["snapshot"],
+        "summary" => "Lists the snapshots for the specified project. Each snapshot represents a point-in-time backup of the project data.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "delete-snapshot" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "delete",
+        "dispatch" => "instance",
+        "namespacePath" => ["snapshot"],
+        "summary" => "Deletes a specified snapshot from a project.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "snapshotId", "flag" => "--snapshot-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-snapshot" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "update",
+        "dispatch" => "instance",
+        "namespacePath" => ["snapshot"],
+        "summary" => "Updates the name or expiration time of a project snapshot.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "snapshotId", "flag" => "--snapshot-id", "required" => true, "type" => "string"],
+            ["name" => "snapshot", "flag" => "--snapshot", "required" => true, "type" => "\\OctridevNeon\\UpdateSnapshotSnapshot"],
+        ],
+    ],
+    "restore-snapshot" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "restore",
+        "dispatch" => "instance",
+        "namespacePath" => ["snapshot"],
+        "summary" => "Restores the specified snapshot to a new branch, and optionally finalizes the restore operation to replace the original branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "snapshotId", "flag" => "--snapshot-id", "required" => true, "type" => "string"],
+            ["name" => "name", "flag" => "--name", "required" => false, "type" => "string"],
+            ["name" => "name_2", "flag" => "--name-2", "required" => false, "type" => "string"],
+            ["name" => "targetBranchId", "flag" => "--target-branch-id", "required" => false, "type" => "string"],
+            ["name" => "finalizeRestore", "flag" => "--finalize-restore", "required" => false, "type" => "bool"],
+        ],
+    ],
+    "get-snapshot-schedule" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getSchedule",
+        "dispatch" => "instance",
+        "namespacePath" => ["snapshot"],
+        "summary" => "Returns the backup schedule for the specified branch, including the configured snapshot frequencies.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "set-snapshot-schedule" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "setSchedule",
+        "dispatch" => "instance",
+        "namespacePath" => ["snapshot"],
+        "summary" => "Updates the backup schedule for the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "schedule", "flag" => "--schedule", "required" => true, "type" => "array", "list" => "always", "items" => "array"],
+        ],
+    ],
+    "create-buckets" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "create",
+        "dispatch" => "instance",
+        "namespacePath" => ["buckets"],
+        "summary" => "Creates a new branchable object storage bucket on the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "name", "flag" => "--name", "required" => true, "type" => "string"],
+            ["name" => "accessLevel", "flag" => "--access-level", "required" => false, "type" => "\\OctridevNeon\\CreateBucketsAccessLevel|string"],
+        ],
+    ],
+    "list-buckets" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "list",
+        "dispatch" => "instance",
+        "namespacePath" => ["buckets"],
+        "summary" => "Lists branchable object storage buckets visible on the specified branch, including those inherited from ancestor branches.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "delete-buckets" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "delete",
+        "dispatch" => "instance",
+        "namespacePath" => ["buckets"],
+        "summary" => "Deletes the named bucket from the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "bucketName", "flag" => "--bucket-name", "required" => true, "type" => "string"],
+        ],
+    ],
+    "get-storage" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "get",
+        "dispatch" => "instance",
+        "namespacePath" => ["storage"],
+        "summary" => "Returns whether branchable object storage is usable for the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "get-ai-gateway" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "get",
+        "dispatch" => "instance",
+        "namespacePath" => ["aiGateway"],
+        "summary" => "Returns the AI Gateway endpoint host for the specified branch, used to render code-snippet base URLs.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "query-logs" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "query",
+        "dispatch" => "instance",
+        "namespacePath" => ["logs"],
+        "summary" => "Returns logs emitted by services running on the specified branch, ordered by timestamp according to `sort_order`.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "since", "flag" => "--since", "required" => false, "type" => "string"],
+            ["name" => "startTime", "flag" => "--start-time", "required" => false, "type" => "\\OctridevNeon\\\\DateTimeInterface|string"],
+            ["name" => "endTime", "flag" => "--end-time", "required" => false, "type" => "\\OctridevNeon\\\\DateTimeInterface|string"],
+            ["name" => "limit", "flag" => "--limit", "required" => false, "type" => "int"],
+            ["name" => "cursor", "flag" => "--cursor", "required" => false, "type" => "string"],
+            ["name" => "sortOrder", "flag" => "--sort-order", "required" => false, "type" => "\\OctridevNeon\\QueryLogsSortOrder|string"],
+            ["name" => "source", "flag" => "--source", "required" => false, "type" => "\\OctridevNeon\\ProjectBranchLogSource|string"],
+            ["name" => "serviceName", "flag" => "--service-name", "required" => false, "type" => "string"],
+            ["name" => "scopeName", "flag" => "--scope-name", "required" => false, "type" => "string"],
+            ["name" => "minimumSeverity", "flag" => "--minimum-severity", "required" => false, "type" => "\\OctridevNeon\\ProjectBranchLogSeverity|string"],
+            ["name" => "severityText", "flag" => "--severity-text", "required" => false, "type" => "string"],
+            ["name" => "bodyContains", "flag" => "--body-contains", "required" => false, "type" => "string"],
+            ["name" => "traceId", "flag" => "--trace-id", "required" => false, "type" => "string"],
+            ["name" => "logql", "flag" => "--logql", "required" => false, "type" => "string"],
+        ],
+    ],
+    "list-logs-fields" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listFields",
+        "dispatch" => "instance",
+        "namespacePath" => ["logs"],
+        "summary" => "Lists the low-cardinality log fields observed on this branch whose distinct values can be discovered with the log field-values…",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "list-logs-field-values" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listFieldValues",
+        "dispatch" => "instance",
+        "namespacePath" => ["logs"],
+        "summary" => "Lists the distinct values observed for a low-cardinality log field in the requested time range.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "fieldName", "flag" => "--field-name", "required" => true, "type" => "string"],
+            ["name" => "since", "flag" => "--since", "required" => false, "type" => "string"],
+            ["name" => "startTime", "flag" => "--start-time", "required" => false, "type" => "\\OctridevNeon\\\\DateTimeInterface|string"],
+            ["name" => "endTime", "flag" => "--end-time", "required" => false, "type" => "\\OctridevNeon\\\\DateTimeInterface|string"],
+            ["name" => "source", "flag" => "--source", "required" => false, "type" => "\\OctridevNeon\\ProjectBranchLogSource|string"],
+            ["name" => "limit", "flag" => "--limit", "required" => false, "type" => "int"],
+        ],
+    ],
+    "list-buckets-objects" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listObjects",
+        "dispatch" => "instance",
+        "namespacePath" => ["buckets"],
+        "summary" => "Lists objects visible in the named bucket on the specified branch, including those inherited from ancestor branches.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "bucketName", "flag" => "--bucket-name", "required" => true, "type" => "string"],
+            ["name" => "prefix", "flag" => "--prefix", "required" => false, "type" => "string"],
+            ["name" => "delimiter", "flag" => "--delimiter", "required" => false, "type" => "string"],
+            ["name" => "cursor", "flag" => "--cursor", "required" => false, "type" => "string"],
+            ["name" => "limit", "flag" => "--limit", "required" => false, "type" => "int"],
+        ],
+    ],
+    "delete-buckets-object" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteObject",
+        "dispatch" => "instance",
+        "namespacePath" => ["buckets"],
+        "summary" => "Deletes the named object from the bucket on the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "bucketName", "flag" => "--bucket-name", "required" => true, "type" => "string"],
+            ["name" => "objectKey", "flag" => "--object-key", "required" => true, "type" => "string"],
+        ],
+    ],
+    "get-buckets-object" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getObject",
+        "dispatch" => "instance",
+        "namespacePath" => ["buckets"],
+        "summary" => "Streams the raw bytes of the named object from the bucket on the specified branch, including objects inherited from ancestor…",
+        "argumentStyle" => "positional",
+        "saves" => true,
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "bucketName", "flag" => "--bucket-name", "required" => true, "type" => "string"],
+            ["name" => "objectKey", "flag" => "--object-key", "required" => true, "type" => "string"],
+        ],
+    ],
+    "delete-buckets-objects-by-prefix" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteObjectsByPrefix",
+        "dispatch" => "instance",
+        "namespacePath" => ["buckets"],
+        "summary" => "Soft-deletes every object on the specified branch whose key starts with `prefix`, in a single call.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "bucketName", "flag" => "--bucket-name", "required" => true, "type" => "string"],
+            ["name" => "prefix", "flag" => "--prefix", "required" => true, "type" => "string"],
+        ],
+    ],
+    "presign-buckets-object" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "presignObject",
+        "dispatch" => "instance",
+        "namespacePath" => ["buckets"],
+        "summary" => "Returns a presigned URL that transfers bytes directly to or from the object's bucket on the specified branch, without the caller…",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "bucketName", "flag" => "--bucket-name", "required" => true, "type" => "string"],
+            ["name" => "objectKey", "flag" => "--object-key", "required" => true, "type" => "string"],
+            ["name" => "operation", "flag" => "--operation", "required" => true, "type" => "\\OctridevNeon\\PresignBucketsObjectOperation|string"],
+            ["name" => "contentType", "flag" => "--content-type", "required" => false, "type" => "string"],
+            ["name" => "expiresInSeconds", "flag" => "--expires-in-seconds", "required" => false, "type" => "int"],
+        ],
+    ],
+    "create-credential" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "create",
+        "dispatch" => "instance",
+        "namespacePath" => ["credentials"],
+        "summary" => "Creates a scoped service credential for a specified project branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "scopes", "flag" => "--scopes", "required" => true, "type" => "array", "list" => "always", "items" => "string"],
+            ["name" => "principalType", "flag" => "--principal-type", "required" => true, "type" => "\\OctridevNeon\\CreateCredentialPrincipalType|string"],
+            ["name" => "name", "flag" => "--name", "required" => false, "type" => "string"],
+        ],
+    ],
+    "list-credentials" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "list",
+        "dispatch" => "instance",
+        "namespacePath" => ["credentials"],
+        "summary" => "Returns metadata for customer-issued credentials on the branch. Secrets are never included.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "revoke-credential" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "revoke",
+        "dispatch" => "instance",
+        "namespacePath" => ["credentials"],
+        "summary" => "Soft-deletes the credential. Idempotent.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "tokenId", "flag" => "--token-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "reveal-credential" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "reveal",
+        "dispatch" => "instance",
+        "namespacePath" => ["credentials"],
+        "summary" => "Returns the live `api_token` and `s3_secret_access_key` of an existing credential, so a credential whose issuance response was…",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "tokenId", "flag" => "--token-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "rotate-credential" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "rotate",
+        "dispatch" => "instance",
+        "namespacePath" => ["credentials"],
+        "summary" => "Replaces the secret material on an existing scoped credential in place. `token_id` is preserved — it is the `AWS_ACCESS_KEY_ID`…",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "tokenId", "flag" => "--token-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "list-functions" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "list",
+        "dispatch" => "instance",
+        "namespacePath" => ["functions"],
+        "summary" => "Lists functions on the specified branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "cursor", "flag" => "--cursor", "required" => false, "type" => "string"],
+            ["name" => "limit", "flag" => "--limit", "required" => false, "type" => "int"],
+        ],
+    ],
+    "get-functions" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "get",
+        "dispatch" => "instance",
+        "namespacePath" => ["functions"],
+        "summary" => "Returns the function identified by its slug.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "slug", "flag" => "--slug", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-functions" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "update",
+        "dispatch" => "instance",
+        "namespacePath" => ["functions"],
+        "summary" => "Updates the function's mutable metadata — currently only the display `name`.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "slug", "flag" => "--slug", "required" => true, "type" => "string"],
+            ["name" => "name", "flag" => "--name", "required" => true, "type" => "string"],
+        ],
+    ],
+    "delete-functions" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "delete",
+        "dispatch" => "instance",
+        "namespacePath" => ["functions"],
+        "summary" => "Deletes the function identified by its slug.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "slug", "flag" => "--slug", "required" => true, "type" => "string"],
+        ],
+    ],
+    "create-functions-deployment" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "createDeployment",
+        "dispatch" => "instance",
+        "namespacePath" => ["functions"],
+        "summary" => "Creates a deployment for a function on a branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "slug", "flag" => "--slug", "required" => true, "type" => "string"],
+            ["name" => "zip", "flag" => "--zip", "required" => false, "type" => "file"],
+            ["name" => "runtime", "flag" => "--runtime", "required" => false, "type" => "\\OctridevNeon\\CreateFunctionsDeploymentRuntime|string"],
+            ["name" => "environment", "flag" => "--environment", "required" => false, "type" => "string"],
+        ],
+    ],
+    "list-functions-triggers" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listTriggers",
+        "dispatch" => "instance",
+        "namespacePath" => ["functions"],
+        "summary" => "Lists the complete project-bounded set of triggers visible on the branch, ordered by `trigger_id`.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "create-functions-trigger" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "createTrigger",
+        "dispatch" => "instance",
+        "namespacePath" => ["functions"],
+        "summary" => "Creates a trigger for a function visible on a branch.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "body", "flag" => "--body", "required" => true, "type" => "\\OctridevNeon\\TriggerCreateRequest"],
+        ],
+    ],
+    "get-functions-trigger" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "getTrigger",
+        "dispatch" => "instance",
+        "namespacePath" => ["functions"],
+        "summary" => "Returns the trigger visible on the branch. The supported trigger types are `schedule` and `storage_object_created`.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "triggerId", "flag" => "--trigger-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "update-function-trigger" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "updateTrigger",
+        "dispatch" => "instance",
+        "namespacePath" => ["functions"],
+        "summary" => "Updates a branch trigger using a partial configuration.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "triggerId", "flag" => "--trigger-id", "required" => true, "type" => "string"],
+            ["name" => "body", "flag" => "--body", "required" => true, "type" => "\\OctridevNeon\\TriggerUpdateRequest"],
+        ],
+    ],
+    "delete-functions-trigger" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteTrigger",
+        "dispatch" => "instance",
+        "namespacePath" => ["functions"],
+        "summary" => "Deletes a branch-local trigger or writes a branch-local tombstone for an inherited trigger so it does not reappear.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "triggerId", "flag" => "--trigger-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "register-functions-custom-domain" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "registerCustomDomain",
+        "dispatch" => "instance",
+        "namespacePath" => ["functions"],
+        "summary" => "Registers a customer-owned domain (for example `dashboard.acme.com`) on the branch and points it at a target entity, chosen by…",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "domain", "flag" => "--domain", "required" => true, "type" => "string"],
+            ["name" => "entityType", "flag" => "--entity-type", "required" => true, "type" => "string"],
+            ["name" => "entityId", "flag" => "--entity-id", "required" => true, "type" => "string"],
+        ],
+    ],
+    "list-functions-custom-domains" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "listCustomDomains",
+        "dispatch" => "instance",
+        "namespacePath" => ["functions"],
+        "summary" => "Lists all custom domains registered on the branch, across every target entity.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "cursor", "flag" => "--cursor", "required" => false, "type" => "string"],
+            ["name" => "limit", "flag" => "--limit", "required" => false, "type" => "int"],
+        ],
+    ],
+    "delete-functions-custom-domain" => [
+        "class" => "\\OctridevNeon\\Neon",
+        "method" => "deleteCustomDomain",
+        "dispatch" => "instance",
+        "namespacePath" => ["functions"],
+        "summary" => "Removes a custom domain registered on the branch and stops routing it.",
+        "argumentStyle" => "positional",
+        "args" => [
+            ["name" => "projectId", "flag" => "--project-id", "required" => true, "type" => "string"],
+            ["name" => "branchId", "flag" => "--branch-id", "required" => true, "type" => "string"],
+            ["name" => "domain", "flag" => "--domain", "required" => true, "type" => "string"],
+        ],
+    ],
+];
+
+/** @var list<array{name: string, operationId: string, reason: string}> $excludedCommands */
+$excludedCommands = [
+
+];
+
+/** @return never */
+$fail = static function (string $code, string $message): never {
+    throw new OctridevNeonCliError($code, $message);
+};
+
+$printHelp = static function () use ($commands, $excludedCommands): void {
+    echo "Usage: octridev-neon-cli <command> [options]\n\nCommands:\n";
+    if ($commands === []) {
+        echo "  (no CLI commands are available)\n";
+    } else {
+        foreach ($commands as $name => $command) {
+            echo "  {$name}  {$command['summary']}\n";
+        }
+    }
+    if ($excludedCommands !== []) {
+        echo "\nAvailable through the typed PHP API only:\n";
+        foreach ($excludedCommands as $command) {
+            echo "  {$command['name']}  {$command['reason']}\n";
+        }
+    }
+};
+
+$printCommandHelp = static function (string $name, array $command): void {
+    echo "Usage: octridev-neon-cli {$name}";
+    foreach ($command['args'] as $argument) {
+        echo $argument['required'] ? " {$argument['flag']} <value>" : " [{$argument['flag']} <value>]";
+    }
+    if (isset($command['saves'])) echo ' [--output-file <path>]';
+    echo "\n\n{$command['summary']}\n";
+};
+
+// The file at a path, or the files at a JSON list of them.
+$fileValue = static function (string $raw) use ($fail): mixed {
+    $paths = str_starts_with($raw, '[') ? json_decode($raw) : null;
+    $read = static function (mixed $path) use ($fail): object {
+        $data = is_string($path) && is_file($path) ? file_get_contents($path) : false;
+        if ($data === false) $fail('invalid-value', 'cannot read the file ' . json_encode($path, JSON_UNESCAPED_SLASHES));
+        return new \OctridevNeon\SdkUploadFile($data, basename($path));
+    };
+    return is_array($paths) ? array_map($read, $paths) : $read($raw);
+};
+
+// The object of a flag as the model that knows most of it.
+$modelValue = static function (string $raw, array $models) use ($fail): object {
+    $value = json_decode($raw);
+    if (!is_object($value)) $fail('invalid-value', "invalid JSON object: {$raw}");
+    $best = null;
+    $known = -1;
+    foreach ($models as $model) {
+        try {
+            $read = $model::fromObject($value);
+        } catch (Throwable $error) {
+            $problem = $error->getMessage();
+            continue;
+        }
+        $fields = count(get_object_vars($read->jsonSerialize()));
+        if ($fields > $known) [$best, $known] = [$read, $fields];
+    }
+    return $best ?? $fail('invalid-value', $problem ?? "invalid JSON object: {$raw}");
+};
+
+$jsonValue = static function (string $raw, string $type) use ($fail, $fileValue, $modelValue): mixed {
+    $baseType = explode('|', $type)[0];
+    if ($type === 'file') return $fileValue($raw);
+    if ($baseType === 'string') return $raw;
+    if ($baseType === 'bool') {
+        $value = filter_var($raw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        if ($value === null) $fail('invalid-value', "invalid boolean value: {$raw}");
+        return $value;
+    }
+    if ($baseType === 'int' && filter_var($raw, FILTER_VALIDATE_INT) !== false) return (int) $raw;
+    if ($baseType === 'float' && is_numeric($raw)) return (float) $raw;
+    $models = array_filter(explode('|', $type), static fn(string $name): bool => method_exists($name, 'fromObject'));
+    if (str_starts_with($raw, '{') && $models !== [] && !str_contains($type, 'array')) return $modelValue($raw, $models);
+    if ($baseType === 'array' || str_starts_with($raw, '{') || str_starts_with($raw, '[')) {
+        try {
+            return json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            $fail('invalid-value', "invalid JSON value for {$type}");
+        }
+    }
+    if (class_exists($baseType)) {
+        if (is_a($baseType, BackedEnum::class, true) || method_exists($baseType, 'from')) {
+            try {
+                return $baseType::from($raw);
+            } catch (ValueError|TypeError) {
+                $fail('invalid-value', "invalid value for {$type}: {$raw}");
+            }
+        }
+        if ($models !== []) $fail('invalid-value', "expected a JSON object for {$type}");
+    }
+    return $raw;
+};
+
+// The value of a flag. One for a list is typed once for each item, or once with a JSON list.
+$flagValue = static function (array $typed, array $argument) use ($fail, $fileValue, $jsonValue): mixed {
+    $list = $argument['list'] ?? null;
+    if (count($typed) > 1 && $list === null) $fail('duplicate-argument', 'argument provided more than once');
+    $givesList = $list === 'always' || count($typed) > 1;
+    $type = $givesList && $argument['type'] !== 'file' ? $argument['items'] : $argument['type'];
+    if ($list !== null && count($typed) === 1 && str_starts_with($typed[0], '[')) {
+        return $type === 'file' ? $fileValue($typed[0]) : $jsonValue($typed[0], 'array');
+    }
+    $values = array_map(static fn(string $raw): mixed => $jsonValue($raw, $type), $typed);
+    return $givesList ? $values : $values[0];
+};
+
+$parseArguments = static function (array $rawArguments, array $command) use ($fail, $flagValue): array {
+    $byFlag = [];
+    foreach ($command['args'] as $argument) $byFlag[$argument['flag']] = $argument;
+    $typed = [];
+    $values = [];
+    $outputFile = null;
+    for ($index = 0; $index < count($rawArguments); $index++) {
+        $raw = $rawArguments[$index];
+        if (!str_starts_with($raw, '--')) $fail('unknown-argument', "unknown argument: {$raw}");
+        [$flag, $inline] = array_pad(explode('=', $raw, 2), 2, null);
+        $argument = $byFlag[$flag] ?? null;
+        $saves = $flag === '--output-file' && isset($command['saves']);
+        if ($argument === null && !$saves) $fail('unknown-argument', "unknown argument: {$flag}");
+        $value = $inline;
+        if ($value === null) {
+            $index++;
+            if (!array_key_exists($index, $rawArguments) || str_starts_with($rawArguments[$index], '--')) {
+                $fail('missing-value', "missing value for {$flag}");
+            }
+            $value = $rawArguments[$index];
+        }
+        if ($saves) $outputFile = $value;
+        else $typed[$argument['name']][] = $value;
+    }
+    foreach ($command['args'] as $argument) {
+        if (isset($typed[$argument['name']])) {
+            try {
+                $values[$argument['name']] = $flagValue($typed[$argument['name']], $argument);
+            } catch (OctridevNeonCliError $error) {
+                $fail($error->diagnosticCode, "{$argument['flag']}: {$error->getMessage()}");
+            }
+            continue;
+        }
+        if ($argument['required']) $fail('missing-value', "missing value for {$argument['flag']}");
+        $values[$argument['name']] = null;
+    }
+    return [$values, $outputFile];
+};
+
+// What is printed for an answer, or for one item of a stream.
+$written = static function (mixed $value, array $command): string {
+    if ($value === null) return '';
+    if (is_string($value)) {
+        // A file, or a piece of a text that can end in the middle of a word.
+        $ends = isset($command['saves']) || str_ends_with($value, "\n");
+        return $ends ? $value : $value . "\n";
+    }
+    $layout = isset($command['streams']) ? 0 : JSON_PRETTY_PRINT;
+    // Encoded as a request is, which writes dates and empty objects the same way.
+    $json = json_decode((string) \OctridevNeon\SdkClient::jsonParameter($value), false, 512, JSON_BIGINT_AS_STRING);
+    return json_encode($json, $layout | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
+};
+
+$arguments = array_slice($argv, 1);
+if ($arguments === [] || in_array($arguments[0], ['--help', '-h'], true)) {
+    $printHelp();
+    exit(0);
+}
+
+$commandName = array_shift($arguments);
+if (!is_string($commandName) || !array_key_exists($commandName, $commands)) {
+    fwrite(STDERR, "unknown command: {$commandName}\n");
+    exit(2);
+}
+$command = $commands[$commandName];
+if (in_array('--help', $arguments, true) || in_array('-h', $arguments, true)) {
+    $printCommandHelp($commandName, $command);
+    exit(0);
+}
+
+try {
+    [$values, $outputFile] = $parseArguments($arguments, $command);
+    $config = new \OctridevNeon\ClientConfig();
+    $baseUrl = getenv("OCTRIDEV_NEON_BASE_URL") ?: null;
+    if ($baseUrl !== null) $config->baseUrl = $baseUrl;
+    $json = getenv("OCTRIDEV_NEON_AUTH") ?: null;
+    // All credentials as one JSON text, or each from a variable of its own.
+    $credentials = $json !== null
+        ? $jsonValue($json, 'array')
+        : [
+            "bearerAuth" => getenv("NEON_API_KEY") ?: null,
+        ];
+    foreach (array_filter($credentials) as $field => $value) {
+        $config->auth ??= new \OctridevNeon\ClientAuthConfig();
+        if (!property_exists($config->auth, $field)) $fail('invalid-value', "OCTRIDEV_NEON_AUTH has no field {$field}");
+        $config->auth->{$field} = $value;
+    }
+    $parameters = $command['argumentStyle'] === 'object'
+        ? ($values === [] ? [] : [$values])
+        : array_filter($values, static fn(mixed $value): bool => $value !== null);
+    $className = $command['class'];
+    $methodName = $command['method'];
+    if ($command['dispatch'] === 'static') {
+        \OctridevNeon\SdkConfig::configure($config);
+        $result = $className::$methodName(...$parameters);
+    } else {
+        $receiver = new $className($config);
+        foreach ($command['namespacePath'] as $segment) $receiver = $receiver->{$segment};
+        $result = $receiver->{$methodName}(...$parameters);
+    }
+    $target = null;
+    foreach ($result instanceof Generator ? $result : [$result] as $answer) {
+        // Opened with the first answer, so a call that fails leaves no file.
+        $target ??= $outputFile === null ? STDOUT : fopen($outputFile, 'wb');
+        if ($target === false) throw new RuntimeException("cannot write to {$outputFile}");
+        fwrite($target, $written($answer, $command));
+    }
+} catch (OctridevNeonCliError|\OctridevNeon\SdkValidationError $error) {
+    fwrite(STDERR, "{$error->getMessage()}\n");
+    exit(2);
+} catch (Throwable $error) {
+    fwrite(STDERR, "{$error->getMessage()}\n");
+    exit(1);
+}
